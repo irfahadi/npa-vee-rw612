@@ -5,23 +5,41 @@ package com.nxp.example.smartgreenhouse.services.diagnostics;
  */
 public final class SystemDiagNative {
 
+    private static final int DEFAULT_TOTAL_NATIVE_HEAP_BYTES = 115712;
+
     private SystemDiagNative() {
     }
 
     public static int getFreeNativeHeapBytes() {
-        return getFreeNativeHeapNative();
+        try {
+            return getFreeNativeHeapNative();
+        } catch (LinkageError error) {
+            return -1;
+        }
     }
 
     public static int getMinFreeNativeHeapBytes() {
-        return getMinFreeNativeHeapNative();
+        try {
+            return getMinFreeNativeHeapNative();
+        } catch (LinkageError error) {
+            return -1;
+        }
     }
 
     public static int getTotalNativeHeapBytes() {
-        return getTotalNativeHeapNative();
+        try {
+            return getTotalNativeHeapNative();
+        } catch (LinkageError error) {
+            return DEFAULT_TOTAL_NATIVE_HEAP_BYTES;
+        }
     }
 
     public static int getCpuLoadPercent() {
-        return getCpuLoadPercentNative();
+        try {
+            return getCpuLoadPercentNative();
+        } catch (LinkageError error) {
+            return -1;
+        }
     }
 
     private static native int getFreeNativeHeapNative();

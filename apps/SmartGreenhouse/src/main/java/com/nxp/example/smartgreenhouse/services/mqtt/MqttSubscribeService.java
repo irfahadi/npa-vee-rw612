@@ -280,8 +280,26 @@ public final class MqttSubscribeService {
 
         synchronized (this) {
             this.provisioningPaused = false;
-            this.cloudBrokerUri = BrokerConfig.loadBrokerUri();
-            this.edgeBrokerUri = BrokerConfig.loadEdgeBrokerUri(this.cloudBrokerUri);
+            String nextCloudUri = BrokerConfig.loadBrokerUri();
+            String nextEdgeUri = BrokerConfig.loadEdgeBrokerUri(nextCloudUri);
+            if (this.cloudClient != null && !nextCloudUri.equals(this.cloudClient.getServerURI())) {
+                try {
+                    this.cloudClient.close();
+                } catch (MqttException ignored) {
+                }
+                this.cloudClient = null;
+                this.cloudSubscribed = false;
+            }
+            if (this.edgeClient != null && (nextEdgeUri == null || !nextEdgeUri.equals(this.edgeClient.getServerURI()))) {
+                try {
+                    this.edgeClient.close();
+                } catch (MqttException ignored) {
+                }
+                this.edgeClient = null;
+                this.edgeSubscribed = false;
+            }
+            this.cloudBrokerUri = nextCloudUri;
+            this.edgeBrokerUri = nextEdgeUri;
             startWorker = !this.workerStarted;
             needEdgeWorker = !startWorker && this.edgeBrokerUri != null && !this.edgeWorkerStarted;
             notifyAll();
@@ -570,11 +588,23 @@ public final class MqttSubscribeService {
     }
 
     private synchronized void ensureCloudClientCreated() throws MqttException {
+        String targetUri = BrokerConfig.loadBrokerUri();
         if (this.cloudClient != null) {
-            return;
+            if (targetUri.equals(this.cloudClient.getServerURI())) {
+                return;
+            }
+            try {
+                if (this.cloudClient.isConnected()) {
+                    this.cloudClient.disconnect();
+                }
+                this.cloudClient.close();
+            } catch (MqttException ignored) {
+            }
+            this.cloudClient = null;
+            this.cloudSubscribed = false;
         }
 
-        this.cloudBrokerUri = BrokerConfig.loadBrokerUri();
+        this.cloudBrokerUri = targetUri;
         this.edgeBrokerUri = BrokerConfig.loadEdgeBrokerUri(this.cloudBrokerUri);
         this.cloudClient = new MqttClient(this.cloudBrokerUri, CLIENT_ID);
         this.cloudClient.setCallback(createCallback(false));

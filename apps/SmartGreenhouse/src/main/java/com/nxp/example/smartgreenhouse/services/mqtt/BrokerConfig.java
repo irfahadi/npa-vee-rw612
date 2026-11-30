@@ -17,7 +17,7 @@ public final class BrokerConfig {
     private static final Logger LOGGER = Logger.getLogger("[SMART GREENHOUSE: BROKER CONFIG]");
 
     /** Built-in broker used when no broker address has been provisioned. */
-    public static final String DEFAULT_BROKER_ADDRESS = "168.110.214.70:1883";
+    public static final String DEFAULT_BROKER_ADDRESS = "140.245.124.216:1883";
 
     public static final int DEFAULT_PORT = 1883;
     public static final int MAX_ADDRESS_LENGTH = 64;
