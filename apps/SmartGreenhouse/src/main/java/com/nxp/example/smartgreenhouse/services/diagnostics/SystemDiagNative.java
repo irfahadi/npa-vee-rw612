@@ -16,6 +16,10 @@ public final class SystemDiagNative {
         return getMinFreeNativeHeapNative();
     }
 
+    public static int getTotalNativeHeapBytes() {
+        return getTotalNativeHeapNative();
+    }
+
     public static int getCpuLoadPercent() {
         return getCpuLoadPercentNative();
     }
@@ -23,6 +27,8 @@ public final class SystemDiagNative {
     private static native int getFreeNativeHeapNative();
 
     private static native int getMinFreeNativeHeapNative();
+
+    private static native int getTotalNativeHeapNative();
 
     private static native int getCpuLoadPercentNative();
 }

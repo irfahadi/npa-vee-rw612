@@ -329,6 +329,11 @@ jint Java_com_nxp_example_smartgreenhouse_services_diagnostics_SystemDiagNative_
     return (jint)xPortGetMinimumEverFreeHeapSize();
 }
 
+jint Java_com_nxp_example_smartgreenhouse_services_diagnostics_SystemDiagNative_getTotalNativeHeapNative(void)
+{
+    return (jint)configTOTAL_HEAP_SIZE;
+}
+
 jint Java_com_nxp_example_smartgreenhouse_services_diagnostics_SystemDiagNative_getCpuLoadPercentNative(void)
 {
 #ifdef CPULOAD_ENABLED

@@ -1574,13 +1574,15 @@ public final class MqttSubscribeService {
         }
 
         long javaHeapFree = Runtime.getRuntime().freeMemory();
+        long javaHeapTotal = Runtime.getRuntime().totalMemory();
         int nativeHeapFree = SystemDiagNative.getFreeNativeHeapBytes();
         int nativeHeapMin = SystemDiagNative.getMinFreeNativeHeapBytes();
+        int nativeHeapTotal = SystemDiagNative.getTotalNativeHeapBytes();
         int cpuPct = SystemDiagNative.getCpuLoadPercent();
         int loraDrops = LoRaNative.getDroppedCount();
         long ts = Util.currentTimeMillis();
 
-        StringBuilder json = new StringBuilder(192);
+        StringBuilder json = new StringBuilder(256);
         json.append("{\"h_id\":\"").append(HOUSE_ID).append('\"');
         json.append(",\"ram_q\":").append(ramQ);
         json.append(",\"sf_q\":").append(sfQ);
@@ -1588,8 +1590,10 @@ public final class MqttSubscribeService {
         json.append(",\"lora_drops\":").append(loraDrops);
         json.append(",\"tx_ok\":").append(txOk);
         json.append(",\"heap_free\":").append(javaHeapFree);
+        json.append(",\"heap_total\":").append(javaHeapTotal);
         json.append(",\"native_free\":").append(nativeHeapFree);
         json.append(",\"native_min\":").append(nativeHeapMin);
+        json.append(",\"native_total\":").append(nativeHeapTotal);
         json.append(",\"cpu_pct\":").append(cpuPct);
         json.append(",\"up\":1");
         json.append(",\"ts\":").append(ts);
