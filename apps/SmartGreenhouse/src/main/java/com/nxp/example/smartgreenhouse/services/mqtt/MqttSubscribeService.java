@@ -58,6 +58,7 @@ public final class MqttSubscribeService {
 
     // Sensor LoRa -> Sink Node -> Cloud
     private static final String TELEMETRY_ENV_TOPIC = "gh01/telemetry/env";
+    private static final String VIRTUAL_LORA_UPLINK_TOPIC = "gh01/lora/uplink";
     // Cloud -> Sink Node -> Collaboration Agent
     private static final String MISSION_COMMAND_TOPIC = "gh01/mission/command";
     private static final String AGENT_MISSION_COMMAND_TOPIC = "gh01/agent/mission/command";
@@ -666,9 +667,10 @@ public final class MqttSubscribeService {
             client.subscribe(ACTUATOR_CONTROL_TOPIC, COLLABORATION_QOS);
 
             if (this.edgeBrokerUri == null) {
-                // Single-broker mode: Cloud client also receives local agent & stress topics
+                // Single-broker mode: Cloud client also receives local agent, virtual LoRa, & stress topics
                 client.subscribe(AGENT_MISSION_STATUS_TOPIC, COLLABORATION_QOS);
                 client.subscribe(AGENT_MISSION_RESULT_TOPIC, COLLABORATION_QOS);
+                client.subscribe(VIRTUAL_LORA_UPLINK_TOPIC, TELEMETRY_QOS);
                 client.subscribe(STRESS_LOAD_TOPIC, TELEMETRY_QOS);
             }
 
@@ -705,6 +707,7 @@ public final class MqttSubscribeService {
             client.subscribe(TOPIC_FILTER, SUBSCRIBE_QOS);
             client.subscribe(AGENT_MISSION_STATUS_TOPIC, COLLABORATION_QOS);
             client.subscribe(AGENT_MISSION_RESULT_TOPIC, COLLABORATION_QOS);
+            client.subscribe(VIRTUAL_LORA_UPLINK_TOPIC, TELEMETRY_QOS);
             client.subscribe(STRESS_LOAD_TOPIC, TELEMETRY_QOS);
 
             this.edgeSubscribed = true;
@@ -892,6 +895,8 @@ public final class MqttSubscribeService {
             relayMissionToCloud(topic, MISSION_RESULT_TOPIC, payloadText, MISSION_RESULT_MAX_BYTES, "tray_id", PRIO_HIGH, fromEdgeClient);
         } else if (ACTUATOR_CONTROL_TOPIC.equals(topic)) {
             handleActuatorControl(payloadText);
+        } else if (VIRTUAL_LORA_UPLINK_TOPIC.equals(topic)) {
+            handleVirtualLoraUplink(payloadText);
         } else if (STRESS_LOAD_TOPIC.equals(topic)) {
             handleStressLoad(payloadText);
         } else {
@@ -1030,6 +1035,25 @@ public final class MqttSubscribeService {
 
         String targetTopic = (this.edgeBrokerUri != null) ? STRESS_LOAD_TOPIC : STRESS_LOAD_OUT_TOPIC;
         enqueueRamQueue(targetTopic, payload, priority, TELEMETRY_QOS, false);
+    }
+
+    /** Relays virtual LoRa sensor uplink payloads through the Sink Node Priority RAM Queue to telemetry/env. */
+    private void handleVirtualLoraUplink(String payloadText) {
+        byte[] payload = payloadText == null ? new byte[0] : payloadText.getBytes();
+
+        if (payload.length == 0 || payload.length > TELEMETRY_ENV_MAX_BYTES) {
+            LOGGER.log(Level.WARNING, "Virtual telemetry dropped | invalid size | bytes=" + payload.length);
+            incrementDropCount();
+            return;
+        }
+
+        if (!JsonLite.hasKey(payloadText, "n_id") || !JsonLite.hasKey(payloadText, "seq")) {
+            LOGGER.log(Level.WARNING, "Virtual telemetry dropped | missing n_id or seq");
+            incrementDropCount();
+            return;
+        }
+
+        enqueueRamQueue(TELEMETRY_ENV_TOPIC, payload, PRIO_NORMAL, TELEMETRY_QOS, true);
     }
 
     /**
