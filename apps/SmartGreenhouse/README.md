@@ -64,3 +64,14 @@ manual ON then OFF). All messages and a PASS/FAIL summary with latencies are sav
 ```bash
 python3 scripts/mqtt_scenario_test.py --broker <broker-ip>
 ```
+
+# Reliability notes for the collaboration experiment
+
+Used by the real-device test plan (thesis repo, `eksperimen_perangkat_nyata/`):
+
+- **Edge session is persistent** (`EDGE_CLEAN_SESSION = false`, fixed client id). Run the
+  Jetson broker with `persistence true` so queued QoS1 messages survive a broker restart.
+- **Commands to the agent are not lost when the edge link drops.** They wait in the edge
+  outbound queue (16 slots) and are sent after reconnect; anything older than
+  `EDGE_OUTBOUND_TTL_MS` (30 s) is discarded and logged as `Edge outbound TIMEOUT`.
+- Both constants live in `services/mqtt/MqttSubscribeService.java`.

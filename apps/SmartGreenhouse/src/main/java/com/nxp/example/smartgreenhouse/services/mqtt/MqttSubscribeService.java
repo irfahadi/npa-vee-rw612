@@ -94,6 +94,13 @@ public final class MqttSubscribeService {
     private static final int MAX_RAM_PUBLISH_BATCH = 8;
     private static final int STORE_FORWARD_CAPACITY = 128;
     private static final int EDGE_OUTBOUND_CAPACITY = 16;
+    // Perintah edge yang belum terkirim disimpan sampai broker edge kembali,
+    // tetapi dibuang (TIMEOUT) bila lebih tua dari batas ini agar robot tidak
+    // menjalankan perintah basi.
+    private static final long EDGE_OUTBOUND_TTL_MS = 30_000L;
+    // Sesi persisten di broker edge: langganan dan pesan QoS1 dari agent
+    // tetap diantre broker selama sink terputus singkat.
+    private static final boolean EDGE_CLEAN_SESSION = false;
     private static final int PUMP_TIMER_INDEX = 0;
 
     private final ActuatorDataStore actuatorDataStore;
@@ -136,6 +143,7 @@ public final class MqttSubscribeService {
     private final String[] edgeTopics;
     private final byte[][] edgePayloads;
     private final int[] edgeQos;
+    private final long[] edgeEnqueuedAt;
     private int edgeHead;
     private int edgeCount;
 
@@ -195,6 +203,7 @@ public final class MqttSubscribeService {
         this.edgeTopics = new String[EDGE_OUTBOUND_CAPACITY];
         this.edgePayloads = new byte[EDGE_OUTBOUND_CAPACITY][];
         this.edgeQos = new int[EDGE_OUTBOUND_CAPACITY];
+        this.edgeEnqueuedAt = new long[EDGE_OUTBOUND_CAPACITY];
         this.edgeHead = 0;
         this.edgeCount = 0;
 
@@ -732,7 +741,7 @@ public final class MqttSubscribeService {
 
         if (!client.isConnected()) {
             LOGGER.log(Level.INFO, "Connecting to Edge MQTT broker | URI=" + this.edgeBrokerUri + " | clientId=" + EDGE_CLIENT_ID);
-            client.connect(buildConnectOptions());
+            client.connect(buildConnectOptions(EDGE_CLEAN_SESSION));
 
             if (this.provisioningPaused) {
                 this.edgeSubscribed = false;
@@ -760,7 +769,12 @@ public final class MqttSubscribeService {
     }
 
     private MqttConnectOptions buildConnectOptions() {
+        return buildConnectOptions(true);
+    }
+
+    private MqttConnectOptions buildConnectOptions(boolean cleanSession) {
         MqttConnectOptions connectOptions = new MqttConnectOptions();
+        connectOptions.setCleanSession(cleanSession);
         connectOptions.setConnectionTimeout(10);
         connectOptions.setKeepAliveInterval(60);
 
@@ -1678,6 +1692,7 @@ public final class MqttSubscribeService {
         this.edgeTopics[tail] = topic;
         this.edgePayloads[tail] = payload;
         this.edgeQos[tail] = qos;
+        this.edgeEnqueuedAt[tail] = Util.currentTimeMillis();
         this.edgeCount++;
         return true;
     }
@@ -1689,26 +1704,51 @@ public final class MqttSubscribeService {
             final int qos;
 
             synchronized (this) {
+                dropExpiredEdgeOutboundLocked();
+
                 if (this.edgeCount == 0) {
                     return;
                 }
 
+                // Intip dulu; item baru dikeluarkan setelah publish berhasil.
                 topic = this.edgeTopics[this.edgeHead];
                 payload = this.edgePayloads[this.edgeHead];
                 qos = this.edgeQos[this.edgeHead];
-                this.edgeTopics[this.edgeHead] = null;
-                this.edgePayloads[this.edgeHead] = null;
-                this.edgeHead = (this.edgeHead + 1) % EDGE_OUTBOUND_CAPACITY;
-                this.edgeCount--;
             }
 
             MqttClient client = this.edgeClient;
 
             if (client == null || !client.isConnected()) {
+                // Biarkan di antrean; dicoba lagi setelah reconnect.
                 return;
             }
 
+            // Bila publish melempar MqttException, item tetap di kepala antrean.
             client.publish(topic, payload, qos, false);
+
+            synchronized (this) {
+                if (this.edgeCount > 0 && this.edgePayloads[this.edgeHead] == payload) {
+                    removeEdgeHeadLocked();
+                }
+            }
+        }
+    }
+
+    private void removeEdgeHeadLocked() {
+        this.edgeTopics[this.edgeHead] = null;
+        this.edgePayloads[this.edgeHead] = null;
+        this.edgeHead = (this.edgeHead + 1) % EDGE_OUTBOUND_CAPACITY;
+        this.edgeCount--;
+    }
+
+    private void dropExpiredEdgeOutboundLocked() {
+        long now = Util.currentTimeMillis();
+
+        while (this.edgeCount > 0 && now - this.edgeEnqueuedAt[this.edgeHead] > EDGE_OUTBOUND_TTL_MS) {
+            LOGGER.log(Level.WARNING, "Edge outbound TIMEOUT | topic=" + this.edgeTopics[this.edgeHead]
+                    + " | age_ms=" + (now - this.edgeEnqueuedAt[this.edgeHead]));
+            removeEdgeHeadLocked();
+            this.dropCount++;
         }
     }
 
