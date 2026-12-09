@@ -28,6 +28,17 @@ typedef struct
 
 } lora_latest_data_t;
 
+typedef struct
+{
+    uint32_t loop_count;
+    uint32_t rx_total;
+    uint32_t spi_error_count;
+    uint32_t crc_error_count;
+    uint32_t last_op_mode;
+    uint32_t stack_high_water_mark;
+
+} lora_diag_t;
+
 void LORA_Start(void);
 
 bool LORA_CopyLatestData(
@@ -39,5 +50,9 @@ bool LORA_PopPacket(
 );
 
 uint32_t LORA_GetDroppedCount(void);
+
+void LORA_GetDiagnostics(
+    lora_diag_t *destination
+);
 
 #endif

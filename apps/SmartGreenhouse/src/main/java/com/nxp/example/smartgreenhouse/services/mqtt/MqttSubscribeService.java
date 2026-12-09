@@ -144,6 +144,9 @@ public final class MqttSubscribeService {
     private long dropCount;
     private long lastDiagPublishedAt;
     private long lastReplayAt;
+    private volatile int pollHeartbeat;
+    private volatile int uiHeartbeat;
+    private final int[] loraDiagBuffer;
 
     // Auto-OFF deadlines (platform time, 0 = none) for "dur_s". Index 0 = pump, 1..n = valve id.
     private final long[] actuatorOffDeadlines;
@@ -199,7 +202,18 @@ public final class MqttSubscribeService {
         this.dropCount = 0L;
         this.lastDiagPublishedAt = 0L;
         this.lastReplayAt = 0L;
+        this.pollHeartbeat = 0;
+        this.uiHeartbeat = 0;
+        this.loraDiagBuffer = new int[LoRaNative.DIAG_SIZE];
         this.actuatorOffDeadlines = new long[MAX_VALVE_ID + 1];
+    }
+
+    public void recordPollHeartbeat() {
+        this.pollHeartbeat++;
+    }
+
+    public void recordUiHeartbeat() {
+        this.uiHeartbeat++;
     }
 
     public synchronized void start() {
@@ -1610,9 +1624,10 @@ public final class MqttSubscribeService {
         int nativeHeapTotal = SystemDiagNative.getTotalNativeHeapBytes();
         int cpuPct = SystemDiagNative.getCpuLoadPercent();
         int loraDrops = LoRaNative.getDroppedCount();
+        boolean hasLoraDiag = LoRaNative.readDiagnostics(this.loraDiagBuffer);
         long ts = Util.currentTimeMillis();
 
-        StringBuilder json = new StringBuilder(256);
+        StringBuilder json = new StringBuilder(384);
         json.append("{\"h_id\":\"").append(HOUSE_ID).append('\"');
         json.append(",\"ram_q\":").append(ramQ);
         json.append(",\"sf_q\":").append(sfQ);
@@ -1625,6 +1640,16 @@ public final class MqttSubscribeService {
         json.append(",\"native_min\":").append(nativeHeapMin);
         json.append(",\"native_total\":").append(nativeHeapTotal);
         json.append(",\"cpu_pct\":").append(cpuPct);
+        json.append(",\"poll_hb\":").append(this.pollHeartbeat);
+        json.append(",\"ui_hb\":").append(this.uiHeartbeat);
+        if (hasLoraDiag) {
+            json.append(",\"lora_hb\":").append(this.loraDiagBuffer[LoRaNative.DIAG_INDEX_LOOP_COUNT]);
+            json.append(",\"lora_rx\":").append(this.loraDiagBuffer[LoRaNative.DIAG_INDEX_RX_TOTAL]);
+            json.append(",\"lora_spi_err\":").append(this.loraDiagBuffer[LoRaNative.DIAG_INDEX_SPI_ERRORS]);
+            json.append(",\"lora_crc_err\":").append(this.loraDiagBuffer[LoRaNative.DIAG_INDEX_CRC_ERRORS]);
+            json.append(",\"lora_opmode\":").append(this.loraDiagBuffer[LoRaNative.DIAG_INDEX_LAST_OP_MODE]);
+            json.append(",\"lora_stk_min\":").append(this.loraDiagBuffer[LoRaNative.DIAG_INDEX_STACK_MIN_WORDS]);
+        }
         json.append(",\"up\":1");
         json.append(",\"ts\":").append(ts);
         json.append('}');

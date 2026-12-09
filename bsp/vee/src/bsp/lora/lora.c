@@ -268,6 +268,7 @@ static uint32_t g_loraRxHead = 0U;
 static uint32_t g_loraRxCount = 0U;
 static uint32_t g_loraRxSequence = 0U;
 static uint32_t g_loraRxDropped = 0U;
+static lora_diag_t g_loraDiag = {0};
 
 
 /*******************************************************************************
@@ -365,6 +366,19 @@ uint32_t LORA_GetDroppedCount(void)
     taskEXIT_CRITICAL();
 
     return dropped;
+}
+
+void LORA_GetDiagnostics(
+    lora_diag_t *destination)
+{
+    if (destination == NULL)
+    {
+        return;
+    }
+
+    taskENTER_CRITICAL();
+    *destination = g_loraDiag;
+    taskEXIT_CRITICAL();
 }
 
 /*******************************************************************************
@@ -1402,6 +1416,25 @@ static void lora_test_task(
 
     for (;;)
     {
+        g_loraDiag.loop_count++;
+
+        if ((g_loraDiag.loop_count % 50U) == 1U)
+        {
+            uint8_t opMode = 0U;
+
+            if (LORA_ReadRegister(RFM95_REG_OP_MODE, &opMode))
+            {
+                g_loraDiag.last_op_mode = (uint32_t)opMode;
+            }
+            else
+            {
+                g_loraDiag.spi_error_count++;
+            }
+
+            g_loraDiag.stack_high_water_mark =
+                (uint32_t)uxTaskGetStackHighWaterMark(NULL);
+        }
+
         packetLength =
             LORA_ReceivePacket(
                 packetBuffer,
@@ -1425,6 +1458,7 @@ static void lora_test_task(
                     packetRssi,
                     packetSnrQuarterDb))
             {
+                g_loraDiag.rx_total++;
                 PRINTF(
                     "[LORA] Latest sensor payload saved in native memory.\r\n"
                 );
@@ -1432,6 +1466,7 @@ static void lora_test_task(
         }
         else if (packetLength == -1)
         {
+            g_loraDiag.crc_error_count++;
             PRINTF(
                 "[LORA] Packet discarded"
                 " because CRC error was detected.\r\n"
@@ -1439,6 +1474,7 @@ static void lora_test_task(
         }
         else if (packetLength == -2)
         {
+            g_loraDiag.spi_error_count++;
             PRINTF(
                 "[LORA] ERROR:"
                 " SPI/register access failed.\r\n"

@@ -190,3 +190,31 @@ Java_com_nxp_example_smartgreenhouse_services_lora_LoRaNative_getDroppedCountNat
 {
     return (jint)LORA_GetDroppedCount();
 }
+
+jboolean
+Java_com_nxp_example_smartgreenhouse_services_lora_LoRaNative_readDiagnosticsNative(
+    jint *destination)
+{
+    lora_diag_t diag;
+
+    if (destination == NULL)
+    {
+        return JFALSE;
+    }
+
+    if (SNI_getArrayLength(destination) < 6)
+    {
+        return JFALSE;
+    }
+
+    LORA_GetDiagnostics(&diag);
+
+    destination[0] = (jint)diag.loop_count;
+    destination[1] = (jint)diag.rx_total;
+    destination[2] = (jint)diag.spi_error_count;
+    destination[3] = (jint)diag.crc_error_count;
+    destination[4] = (jint)diag.last_op_mode;
+    destination[5] = (jint)diag.stack_high_water_mark;
+
+    return JTRUE;
+}

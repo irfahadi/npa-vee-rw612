@@ -20,6 +20,14 @@ public final class LoRaNative {
     public static final int INDEX_RSSI = 13;
     public static final int INDEX_SNR_QUARTER_DB = 14;
 
+    public static final int DIAG_SIZE = 6;
+    public static final int DIAG_INDEX_LOOP_COUNT = 0;
+    public static final int DIAG_INDEX_RX_TOTAL = 1;
+    public static final int DIAG_INDEX_SPI_ERRORS = 2;
+    public static final int DIAG_INDEX_CRC_ERRORS = 3;
+    public static final int DIAG_INDEX_LAST_OP_MODE = 4;
+    public static final int DIAG_INDEX_STACK_MIN_WORDS = 5;
+
     private LoRaNative() {}
 
     public static boolean readLatest(int[] destination) {
@@ -50,6 +58,22 @@ public final class LoRaNative {
         return getDroppedCountNative();
     }
 
+    public static boolean readDiagnostics(int[] destination) {
+        if (destination == null) {
+            throw new NullPointerException("Destination tidak boleh null.");
+        }
+
+        if (destination.length < DIAG_SIZE) {
+            throw new IllegalArgumentException("Destination harus memiliki minimal " + DIAG_SIZE + " elemen.");
+        }
+
+        try {
+            return readDiagnosticsNative(destination);
+        } catch (LinkageError error) {
+            return false;
+        }
+    }
+
     private static native boolean readLatestNative(
             int[] destination
     );
@@ -59,4 +83,8 @@ public final class LoRaNative {
     );
 
     private static native int getDroppedCountNative();
+
+    private static native boolean readDiagnosticsNative(
+            int[] destination
+    );
 }

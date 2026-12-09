@@ -10,6 +10,8 @@ import com.nxp.example.smartgreenhouse.services.watchdog.WatchdogNative;
 import com.nxp.example.smartgreenhouse.state.AppState;
 import com.nxp.example.smartgreenhouse.views.MainPage;
 
+import ej.microui.MicroUI;
+
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -53,11 +55,24 @@ public class AppController {
         this.actuatorDetailController.setMqttSubscribeService(this.mqttSubscribeService);
         this.loRaHardwareService.setMqttSubscribeService(this.mqttSubscribeService);
 
+        final Runnable uiHeartbeatTask = new Runnable() {
+            @Override
+            public void run() {
+                AppController.this.mqttSubscribeService.recordUiHeartbeat();
+            }
+        };
+
         this.headerController.setPeriodicTask(
                 new Runnable() {
+                    private int tickCount;
+
                     @Override
                     public void run() {
                         WatchdogNative.refresh();
+                        AppController.this.mqttSubscribeService.recordPollHeartbeat();
+                        if ((this.tickCount++ & 3) == 0) {
+                            MicroUI.callSerially(uiHeartbeatTask);
+                        }
                         AppController.this.loRaHardwareService.poll();
                     }
                 }
